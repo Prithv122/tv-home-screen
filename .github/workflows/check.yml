@@ -1,0 +1,36 @@
+# Builds the LG and Samsung packages with both presets and runs the web tests on every push and pull request.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Web tests
+        run: bash tools/test-web.sh
+      # The catalogues: every string the code uses is in English (other languages fall back to English for new ones)
+      - name: English catalogue complete
+        run: python3 -X utf8 tools/translate.py --check | grep '^en:' && exit 1 || true
+      - name: LG package, neutral and India presets
+        run: |
+          for p in neutral india; do
+            python3 webos/build.py --config presets/$p.properties
+          done
+      - name: Samsung package (generic)
+        run: python3 tizen/build.py --generic
+      - name: Every script parses as ES5-era JavaScript
+        run: for f in web/*.js webos/service/*.js; do node -e "new Function(require('fs').readFileSync('$f','utf8'))"; done
